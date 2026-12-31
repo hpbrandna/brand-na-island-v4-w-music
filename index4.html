@@ -1,0 +1,1838 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Version 4 — Brand N/A Island Multiplayer</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; user-select: none; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #0b0d10;
+      font-family: 'Inter', sans-serif;
+      color: #f3f4f6;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      touch-action: none;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .hud-panel {
+      background: rgba(10, 12, 15, 0.82);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+    }
+    .hud-btn {
+      transition: all 0.16s ease;
+    }
+    .hud-btn:hover {
+      background: rgba(255, 255, 255, 0.16);
+      border-color: rgba(255, 255, 255, 0.45);
+    }
+    .hud-btn.active {
+      background: #ffffff;
+      color: #0b0d10;
+      border-color: #ffffff;
+      font-weight: 600;
+    }
+    .compass-ring {
+      position: relative;
+      width: 68px;
+      height: 68px;
+      border-radius: 9999px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      background: radial-gradient(circle at center, rgba(255,255,255,0.06) 0%, rgba(10,12,15,0.85) 75%);
+    }
+    #compass-rose {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      will-change: transform;
+    }
+    .hud-scroll::-webkit-scrollbar { width: 4px; }
+    .hud-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.22); border-radius: 4px; }
+  </style>
+  <!-- Three.js r128 & OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <audio id="bg-music" src="audio/down%20shine%20temporal.mp3" loop preload="none"></audio>
+  <button
+    id="music-toggle"
+    type="button"
+    aria-label="Turn background music on"
+    aria-pressed="false"
+    class="fixed bottom-4 right-4 z-[1000] border border-white bg-black px-3 py-2 font-mono text-xs text-white shadow-lg hover:bg-zinc-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
+  >
+    SOUND: OFF
+  </button>
+
+  <!-- FRIENDLY JOIN SCREEN OVERLAY -->
+  <div id="join-overlay" class="fixed inset-0 z-30 flex items-center justify-center p-4 bg-black/30 backdrop-blur-[2px] transition-opacity duration-300">
+    <div class="hud-panel rounded-2xl p-6 w-full max-w-sm shadow-2xl border border-white/20 text-center">
+      <h1 class="text-base font-bold tracking-[0.22em] uppercase text-white mb-1">Brand N/A Island</h1>
+      <p class="text-[11px] text-zinc-400 mb-4">Qikero Village · Multiplayer v1</p>
+
+      <!-- Live Room Status Pill -->
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/5 border border-white/15 text-[11px] font-mono mb-5">
+        <span id="join-status-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+        <span id="join-mp-count" class="text-white font-semibold">1/200</span>
+        <span class="text-zinc-400">online</span>
+        <span class="text-zinc-600">·</span>
+        <span id="join-status-text" class="text-zinc-300">Connecting...</span>
+      </div>
+
+      <!-- Display Name (Max 10 chars/symbols) -->
+      <div class="text-left mb-4">
+        <div class="flex items-center justify-between mb-1.5">
+          <label for="join-username" class="text-[10px] uppercase tracking-wider text-zinc-400 font-medium">Display Name</label>
+          <span id="join-name-count" class="text-[10px] font-mono text-zinc-500">0/10</span>
+        </div>
+        <input id="join-username" type="text" maxlength="10" autocomplete="off" placeholder="Up to 10 letters/symbols"
+          class="w-full text-sm px-3 py-2 rounded-xl bg-white/10 border border-white/20 text-white placeholder-zinc-500 focus:outline-none focus:border-white/60 select-text" />
+        <p id="join-name-error" class="hidden text-[11px] text-rose-400 mt-1.5 font-medium"></p>
+      </div>
+
+      <!-- Avatar Picker -->
+      <div class="text-left mb-4">
+        <div class="text-[10px] uppercase tracking-wider text-zinc-400 mb-2 font-medium">Character Model</div>
+        <div class="grid grid-cols-4 gap-2 mb-3">
+          <button type="button" data-join-glyph="犬" class="join-glyph-btn hud-btn active text-lg py-2 rounded-xl border border-white/15 bg-white/5 font-bold">犬</button>
+          <button type="button" data-join-glyph="Q" class="join-glyph-btn hud-btn text-lg py-2 rounded-xl border border-white/15 bg-white/5 font-bold">Q</button>
+          <button type="button" data-join-glyph="A" class="join-glyph-btn hud-btn text-lg py-2 rounded-xl border border-white/15 bg-white/5 font-bold">A</button>
+          <input id="join-custom-glyph" type="text" maxlength="2" placeholder="?" class="text-center text-base font-bold rounded-xl bg-white/10 border border-white/20 text-white placeholder-zinc-500 focus:outline-none focus:border-white/60 select-text" />
+        </div>
+
+        <div class="text-[10px] uppercase tracking-wider text-zinc-400 mb-2 font-medium">Color</div>
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <button type="button" data-join-color="#ffffff" class="color-swatch active" style="background:#ffffff"></button>
+            <button type="button" data-join-color="#38bdf8" class="color-swatch" style="background:#38bdf8"></button>
+            <button type="button" data-join-color="#4ade80" class="color-swatch" style="background:#4ade80"></button>
+            <button type="button" data-join-color="#facc15" class="color-swatch" style="background:#facc15"></button>
+            <button type="button" data-join-color="#f472b6" class="color-swatch" style="background:#f472b6"></button>
+            <button type="button" data-join-color="#fb923c" class="color-swatch" style="background:#fb923c"></button>
+          </div>
+          <input id="join-color-picker" type="color" value="#ffffff" title="Custom color" class="w-7 h-7 rounded-full cursor-pointer bg-transparent border border-white/20 p-0 shrink-0" />
+        </div>
+      </div>
+
+      <!-- Primary Action -->
+      <button id="join-enter-btn" class="w-full py-3 rounded-xl bg-white text-[#0b0d10] font-bold text-xs tracking-[0.18em] uppercase hover:bg-zinc-200 active:scale-[0.98] transition shadow-lg">
+        Join Island
+      </button>
+
+      <p class="text-[10px] text-zinc-400 mt-3">WASD / Arrows to walk · Space to jump · Enter to chat</p>
+    </div>
+  </div>
+
+
+  <!-- Top-Left Stark Monochromatic Control Panel -->
+  <div class="fixed top-4 left-4 z-10 w-64 sm:w-72 max-h-[calc(100vh-2rem)] overflow-y-auto hud-scroll pointer-events-none">
+    <div class="hud-panel rounded-xl p-3.5 shadow-2xl pointer-events-auto">
+      <div class="flex items-center justify-between border-b border-white/15 pb-2.5 mb-3">
+        <div>
+          <h1 class="text-xs font-bold tracking-[0.2em] uppercase text-white">Brand N/A Island</h1>
+          <p class="text-[11px] text-zinc-400">Version 4 · Multiplayer (200 Cap)<span id="joined-player-name"></span></p>
+        </div>
+        <button id="toggle-sidebar" class="text-[10px] px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-white border border-white/15 font-mono transition">HIDE</button>
+      </div>
+
+      <div id="sidebar-body">
+        <!-- Camera Presets -->
+        <div class="mb-3">
+          <div class="text-[10px] uppercase tracking-wider text-zinc-400 mb-1.5 font-medium">Camera Presets</div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button id="cam-map" class="hud-btn text-[11px] py-1.5 px-2.5 rounded-lg border border-white/15 bg-white/5 text-left">Map View</button>
+            <button id="cam-overview" class="hud-btn text-[11px] py-1.5 px-2.5 rounded-lg border border-white/15 bg-white/5 text-left">Overview</button>
+            <button id="cam-village" class="hud-btn text-[11px] py-1.5 px-2.5 rounded-lg border border-white/15 bg-white/5 text-left">Qikero Village</button>
+            <button id="cam-street" class="hud-btn text-[11px] py-1.5 px-2.5 rounded-lg border border-white/15 bg-white/5 text-left">Monument</button>
+            <button id="cam-dock" class="hud-btn text-[11px] py-1.5 px-2.5 rounded-lg border border-white/15 bg-white/5 text-left">Bridge Dock</button>
+            <button id="cam-forest" class="hud-btn text-[11px] py-1.5 px-2.5 rounded-lg border border-white/15 bg-white/5 text-left">3072 Forest</button>
+            <button id="cam-beach" class="hud-btn text-[11px] py-1.5 px-2.5 rounded-lg border border-white/15 bg-white/5 text-left">Beach &amp; Steps</button>
+            <button id="cam-volcano" class="hud-btn text-[11px] py-1.5 px-2.5 rounded-lg border border-white/15 bg-white/5 text-left">Volcano</button>
+            <button id="cam-plots" class="hud-btn col-span-2 text-[11px] py-1.5 px-2.5 rounded-lg border border-white/15 bg-white/5 text-left">Open Plots (SW &amp; NE)</button>
+          </div>
+        </div>
+
+        <!-- Layer Toggles -->
+        <div class="mb-3">
+          <div class="text-[10px] uppercase tracking-wider text-zinc-400 mb-1.5 font-medium">Scene Layers</div>
+          <div class="flex flex-col gap-1.5">
+            <button id="toggle-plots" class="hud-btn active text-[11px] py-1.5 px-2.5 rounded-lg border border-white/15 bg-white/5 flex items-center justify-between">
+              <span>Future Building Plots</span>
+              <span id="status-plots" class="text-[10px] font-mono">ON</span>
+            </button>
+            <button id="toggle-forest" class="hud-btn active text-[11px] py-1.5 px-2.5 rounded-lg border border-white/15 bg-white/5 flex items-center justify-between">
+              <span>3072 Forest &amp; 3072 ft Mtn</span>
+              <span id="status-forest" class="text-[10px] font-mono">ON</span>
+            </button>
+            <button id="toggle-volcano" class="hud-btn active text-[11px] py-1.5 px-2.5 rounded-lg border border-white/15 bg-white/5 flex items-center justify-between">
+              <span>Volcano Island</span>
+              <span id="status-volcano" class="text-[10px] font-mono">ON</span>
+            </button>
+            <button id="toggle-smoke" class="hud-btn active text-[11px] py-1.5 px-2.5 rounded-lg border border-white/15 bg-white/5 flex items-center justify-between">
+              <span>Volcano Smoke</span>
+              <span id="status-smoke" class="text-[10px] font-mono">ON</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Playable Character (Floating Symbol Mode) -->
+        <div class="border-t border-white/15 pt-3">
+          <div class="text-[10px] uppercase tracking-wider text-zinc-400 mb-1.5 font-medium">Playable Character</div>
+          <div class="grid grid-cols-3 gap-1.5 mb-2">
+            <button id="char-dog" class="hud-btn active text-sm py-1.5 rounded-lg border border-white/15 bg-white/5 text-center font-bold">犬</button>
+            <button id="char-q" class="hud-btn text-sm py-1.5 rounded-lg border border-white/15 bg-white/5 text-center font-bold">Q</button>
+            <button id="char-a" class="hud-btn text-sm py-1.5 rounded-lg border border-white/15 bg-white/5 text-center font-bold">A</button>
+          </div>
+          <!-- Quick Swap Custom Symbol & Color -->
+          <div class="flex items-center gap-1.5 mb-2">
+            <input id="custom-char-input" type="text" maxlength="4" value="犬" placeholder="Glyph" class="w-full text-xs px-2 py-1.5 rounded-lg bg-white/10 border border-white/20 text-white placeholder-zinc-400 focus:outline-none focus:border-white/50 select-text" />
+            <input id="custom-char-color" type="color" value="#ffffff" title="Character color" class="w-8 h-7 rounded cursor-pointer bg-transparent border border-white/20 p-0.5 shrink-0" />
+            <button id="custom-char-apply" class="hud-btn text-[10px] px-2.5 py-1.5 rounded-lg border border-white/20 bg-white/10 text-white font-semibold shrink-0">SET</button>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button id="mode-orbit" class="hud-btn active text-[11px] py-1.5 px-2 rounded-lg border border-white/15 bg-white/5 text-center">Free Orbit</button>
+            <button id="mode-walk" class="hud-btn text-[11px] py-1.5 px-2 rounded-lg border border-white/15 bg-white/5 text-center">Walk Mode</button>
+          </div>
+        </div>
+
+        <!-- Lightweight Multiplayer (Max 200 Players, 5 Local Bots) -->
+        <div class="border-t border-white/15 pt-3 mt-3">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-[10px] uppercase tracking-wider text-zinc-400 font-medium">Multiplayer (Cloud Sync)</span>
+            <span id="mp-count" class="text-[10px] font-mono text-white bg-white/10 px-1.5 py-0.5 rounded">1/200</span>
+          </div>
+          <div class="flex items-center justify-between text-[9px] font-mono mb-2 px-1">
+            <span class="text-zinc-400">Status:</span>
+            <span id="mp-status" class="text-emerald-400">Connecting...</span>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5 mb-2">
+            <button id="mp-add-bot" class="hud-btn text-[10px] py-1.5 px-2 rounded-lg border border-white/15 bg-white/5 text-center">+ Add Bot (0/5)</button>
+            <button id="mp-clear-bots" class="hud-btn text-[10px] py-1.5 px-2 rounded-lg border border-white/15 bg-white/5 text-center">Clear All Bots</button>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <input id="chat-input" type="text" maxlength="48" placeholder="Say something..." class="w-full text-[11px] px-2 py-1.5 rounded-lg bg-white/10 border border-white/20 text-white placeholder-zinc-400 focus:outline-none focus:border-white/50 select-text" />
+            <button id="chat-send" class="hud-btn text-[10px] px-2.5 py-1.5 rounded-lg border border-white/20 bg-white/10 text-white font-semibold shrink-0">SEND</button>
+          </div>
+          <p class="text-[9px] text-zinc-400 mt-1.5 leading-tight">Shared bots are visible to everyone; adding is capped at 5 and clearing removes them for everyone.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top-Right Live Rotating Compass Rose -->
+  <div class="fixed top-4 right-4 z-10 pointer-events-none">
+    <div class="hud-panel rounded-xl px-3.5 py-3 shadow-2xl flex flex-col items-center gap-1.5">
+      <div class="compass-ring">
+        <div id="compass-rose">
+          <svg viewBox="0 0 80 80" class="w-full h-full">
+            <!-- Subtle ticks -->
+            <line x1="40" y1="4" x2="40" y2="12" stroke="#ffffff" stroke-width="2" />
+            <line x1="40" y1="68" x2="40" y2="76" stroke="rgba(255,255,255,0.45)" stroke-width="1.5" />
+            <line x1="4" y1="40" x2="12" y2="40" stroke="rgba(255,255,255,0.45)" stroke-width="1.5" />
+            <line x1="68" y1="40" x2="76" y2="40" stroke="rgba(255,255,255,0.45)" stroke-width="1.5" />
+            <!-- North Needle (Solid White) -->
+            <polygon points="40,14 45,40 40,36 35,40" fill="#ffffff" />
+            <!-- South Needle (Muted Grey) -->
+            <polygon points="40,66 45,40 40,44 35,40" fill="rgba(255,255,255,0.28)" />
+            <!-- Cardinal labels -->
+            <text x="40" y="25" text-anchor="middle" fill="#0b0d10" font-size="7" font-weight="700" font-family="Inter, sans-serif">N</text>
+            <circle cx="40" cy="40" r="2.2" fill="#ffffff" />
+          </svg>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5 text-[11px] font-mono tracking-wider">
+        <span id="compass-cardinal" class="text-white font-bold">NW</span>
+        <span id="compass-degrees" class="text-zinc-400">315°</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom-Right Controls Hint -->
+  <div class="fixed bottom-4 right-4 z-10 hidden sm:block pointer-events-none">
+    <div id="controls-hint" class="hud-panel rounded-lg px-3 py-1.5 text-[11px] text-zinc-300">
+      Drag to orbit · Scroll to zoom · Right-drag to pan · Anchor: (0,0,0)
+    </div>
+  </div>
+
+  <script>
+    let scene, camera, renderer, controls;
+    let waterMesh, waterGeo;
+    let plotsGroup, forestMountainGroup, volcanoGroup, smokeGroup;
+    let smokeParticles = [];
+    let mooredBoats = [];
+    let activeCameraAnim = null;
+
+    // Scene Layer Visibility State
+    const state = {
+      showPlots: true,
+      showForest: true,
+      showVolcano: true,
+      showSmoke: true
+    };
+
+    // Playable Character State
+    let playerGroup, playerGlyph3D, playerShadow;
+    let activeCharGlyph = '犬';
+    let activeCharColor = '#ffffff';
+    let playerMode = 'orbit';
+    let playerPos = new THREE.Vector3(0, 0.6, 4.5);
+    let playerVelY = 0;
+    let isGrounded = true;
+    const keysPressed = {};
+
+    // Lightweight Multiplayer State (Max 200 Players, 5 Local Bots)
+    const MAX_PLAYERS = 200;
+    const MAX_BOTS = 5;
+    window.__MAX_BOTS = MAX_BOTS;
+    let myPlayerId = 'p_' + Math.random().toString(36).slice(2, 9);
+    const mpChannel = (typeof BroadcastChannel !== 'undefined') ? new BroadcastChannel('na_island_mp_v1') : null;
+    const remotePlayers = new Map();
+    let localChatBubble = null;
+    let localChatTimer = 0;
+    let mpSyncTimer = 0;
+    const BOT_GLYPHS = ['犬', '猫', '鳥', '魚', 'Q', 'A', 'X', 'Z', '★', '◆'];
+    const BOT_COLORS = ['#38bdf8', '#f472b6', '#4ade80', '#facc15', '#c084fc', '#fb923c', '#ffffff'];
+    const BOT_LINES = ['Welcome to Qikero!', 'Nice volcano view', 'Meet at the bridge!', '3072 Forest ahead', 'N/A Island v1!'];
+
+    // Cloud Sync Bridge (populated by the module script below)
+    window.__cloudMP = {
+      ready: false,
+      sendState: null,
+      sendChat: null,
+      sendLeave: null
+    };
+
+    // Camera Presets
+    const CAMERA_PRESETS = {
+      map: {
+        pos: new THREE.Vector3(18, 56, 86),
+        target: new THREE.Vector3(0, 4, -22)
+      },
+      overview: {
+        pos: new THREE.Vector3(44, 34, 48),
+        target: new THREE.Vector3(4, 2, -16)
+      },
+      village: {
+        pos: new THREE.Vector3(24, 18, 28),
+        target: new THREE.Vector3(0, 1.5, 0)
+      },
+      street: {
+        pos: new THREE.Vector3(0, 3.2, 10.5),
+        target: new THREE.Vector3(0, 2.2, 0)
+      },
+      dock: {
+        pos: new THREE.Vector3(38, 12, -20),
+        target: new THREE.Vector3(20, 1, -32)
+      },
+      forest: {
+        pos: new THREE.Vector3(64, 26, -24),
+        target: new THREE.Vector3(36, 4, -56)
+      },
+      beach: {
+        pos: new THREE.Vector3(16, 10, 36),
+        target: new THREE.Vector3(4, 0, 22)
+      },
+      volcano: {
+        pos: new THREE.Vector3(-18, 26, -2),
+        target: new THREE.Vector3(-54, 10, -38)
+      },
+      plots: {
+        pos: new THREE.Vector3(0, 32, 34),
+        target: new THREE.Vector3(0, 0.5, 1)
+      }
+    };
+
+    /**
+     * Build a slightly 3-dimensional stacked-layer glyph mesh group
+     */
+    function build3DGlyphStack(glyph, color = '#ffffff') {
+      const group = new THREE.Group();
+      const size = 256;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+
+      const text = (glyph || '犬').trim().slice(0, 10) || '犬';
+      const fontFamily = '"Inter", "Hiragino Sans", sans-serif';
+      ctx.font = `700 180px ${fontFamily}`;
+      const textWidth = ctx.measureText(text).width;
+      const fontSize = Math.min(180, 224 * 180 / textWidth);
+      ctx.font = `700 ${fontSize}px ${fontFamily}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      // Front face texture
+      ctx.clearRect(0, 0, size, size);
+      ctx.fillStyle = color;
+      ctx.fillText(text, size / 2, size / 2 + 8);
+      const frontTex = new THREE.CanvasTexture(canvas);
+
+      // Dark extrusion layer texture for subtle 3D depth
+      const backCanvas = document.createElement('canvas');
+      backCanvas.width = size;
+      backCanvas.height = size;
+      const bctx = backCanvas.getContext('2d');
+      bctx.font = `700 ${fontSize}px ${fontFamily}`;
+      bctx.textAlign = 'center';
+      bctx.textBaseline = 'middle';
+      bctx.fillStyle = '#111827';
+      bctx.fillText(text, size / 2, size / 2 + 8);
+      const backTex = new THREE.CanvasTexture(backCanvas);
+
+      const planeGeo = new THREE.PlaneGeometry(2.6, 2.6);
+      const layers = 7;
+      const depth = 0.28;
+
+      for (let i = 0; i < layers; i++) {
+        const isFront = i === layers - 1;
+        const mat = new THREE.MeshBasicMaterial({
+          map: isFront ? frontTex : backTex,
+          transparent: true,
+          alphaTest: 0.15,
+          side: THREE.DoubleSide
+        });
+        const mesh = new THREE.Mesh(planeGeo, mat);
+        mesh.position.z = (i / (layers - 1) - 0.5) * depth;
+        group.add(mesh);
+      }
+
+      return group;
+    }
+
+    /**
+     * Build the local floating playable 3D symbol character and ground ring
+     */
+    function buildFloatingCharacter(glyph, color = '#ffffff') {
+      if (playerGroup) scene.remove(playerGroup);
+      playerGroup = new THREE.Group();
+
+      playerGlyph3D = build3DGlyphStack(glyph, color);
+      playerGlyph3D.position.set(0, 1.85, 0);
+      playerGroup.add(playerGlyph3D);
+
+      const ringGeo = new THREE.RingGeometry(0.45, 0.62, 24);
+      ringGeo.rotateX(-Math.PI / 2);
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: new THREE.Color(color),
+        transparent: true,
+        opacity: 0.55,
+        side: THREE.DoubleSide
+      });
+      playerShadow = new THREE.Mesh(ringGeo, ringMat);
+      playerShadow.position.set(0, 0.06, 0);
+      playerGroup.add(playerShadow);
+
+      playerGroup.position.copy(playerPos);
+      scene.add(playerGroup);
+    }
+
+    /**
+     * Build a floating chat text bubble sprite positioned above a character
+     */
+    function createChatBubbleSprite(text) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+
+      const msg = (text || '').trim().slice(0, 48);
+      ctx.font = '600 32px "Inter", sans-serif';
+      const textWidth = Math.min(ctx.measureText(msg).width + 44, 490);
+      const boxW = Math.max(110, textWidth);
+      const boxH = 68;
+      const bx = (canvas.width - boxW) / 2;
+      const by = 18;
+      const r = 18;
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+      ctx.strokeStyle = 'rgba(11, 13, 16, 0.9)';
+      ctx.lineWidth = 4;
+
+      ctx.beginPath();
+      ctx.moveTo(bx + r, by);
+      ctx.lineTo(bx + boxW - r, by);
+      ctx.quadraticCurveTo(bx + boxW, by, bx + boxW, by + r);
+      ctx.lineTo(bx + boxW, by + boxH - r);
+      ctx.quadraticCurveTo(bx + boxW, by + boxH, bx + boxW - r, by + boxH);
+      ctx.lineTo(canvas.width / 2 + 12, by + boxH);
+      ctx.lineTo(canvas.width / 2, by + boxH + 16);
+      ctx.lineTo(canvas.width / 2 - 12, by + boxH);
+      ctx.lineTo(bx + r, by + boxH);
+      ctx.quadraticCurveTo(bx, by + boxH, bx, by + boxH - r);
+      ctx.lineTo(bx, by + r);
+      ctx.quadraticCurveTo(bx, by, bx + r, by);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#0b0d10';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(msg, canvas.width / 2, by + boxH / 2 + 2, boxW - 24);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+      const sprite = new THREE.Sprite(mat);
+      sprite.scale.set(6.2, 1.55, 1);
+      sprite.position.set(0, 4.15, 0);
+      sprite.renderOrder = 10;
+      return sprite;
+    }
+
+    function showChatBubble(targetObj, isLocal, text) {
+      if (!text || !text.trim()) return;
+      if (isLocal) {
+        if (localChatBubble && playerGroup) {
+          playerGroup.remove(localChatBubble);
+          localChatBubble.material.map.dispose();
+          localChatBubble.material.dispose();
+        }
+        localChatBubble = createChatBubbleSprite(text);
+        if (playerGroup) playerGroup.add(localChatBubble);
+        localChatTimer = 5.5;
+      } else if (targetObj && targetObj.group) {
+        if (targetObj.bubble) {
+          targetObj.group.remove(targetObj.bubble);
+          targetObj.bubble.material.map.dispose();
+          targetObj.bubble.material.dispose();
+        }
+        targetObj.bubble = createChatBubbleSprite(text);
+        targetObj.group.add(targetObj.bubble);
+        targetObj.bubbleTimer = 5.5;
+      }
+    }
+
+    function updatePlayerCountHUD() {
+      const count = `${Math.min(1 + remotePlayers.size, MAX_PLAYERS)}/${MAX_PLAYERS}`;
+      const el = document.getElementById('mp-count');
+      if (el) el.textContent = count;
+      const joinCount = document.getElementById('join-mp-count');
+      if (joinCount) joinCount.textContent = count;
+      const botCount = Array.from(remotePlayers.values()).filter((player) => player.isBot).length;
+      const cloudReady = Boolean(window.__cloudMP && window.__cloudMP.ready);
+      const addBotBtn = document.getElementById('mp-add-bot');
+      if (addBotBtn) {
+        addBotBtn.textContent = `+ Add Bot (${botCount}/${MAX_BOTS})`;
+        addBotBtn.disabled = !cloudReady || botCount >= MAX_BOTS || 1 + remotePlayers.size >= MAX_PLAYERS;
+      }
+      const clearBotsBtn = document.getElementById('mp-clear-bots');
+      if (clearBotsBtn) clearBotsBtn.disabled = !cloudReady || botCount === 0;
+    }
+
+    function getOrCreateRemotePlayer(id, glyph, color, x, y, z, isBot = false) {
+      if (remotePlayers.has(id)) return remotePlayers.get(id);
+      if (1 + remotePlayers.size >= MAX_PLAYERS) return null;
+
+      const group = new THREE.Group();
+      const glyph3D = build3DGlyphStack(glyph, color);
+      group.add(glyph3D);
+
+      const ringGeo = new THREE.RingGeometry(0.42, 0.58, 20);
+      ringGeo.rotateX(-Math.PI / 2);
+      const ringMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(color), transparent: true, opacity: 0.45, side: THREE.DoubleSide });
+      const shadow = new THREE.Mesh(ringGeo, ringMat);
+      shadow.position.set(0, 0.06, 0);
+      group.add(shadow);
+
+      const pos = new THREE.Vector3(x, y, z);
+      group.position.copy(pos);
+      scene.add(group);
+
+      const p = {
+        id, group, glyph3D, shadow,
+        bubble: null, bubbleTimer: 0,
+        glyph, color,
+        pos, targetPos: pos.clone(),
+        lastSeen: performance.now(),
+        isBot,
+        botTarget: new THREE.Vector3((Math.random() - 0.5) * 32, 0.6, (Math.random() - 0.5) * 26),
+        botChatTimer: 3 + Math.random() * 6
+      };
+      remotePlayers.set(id, p);
+      updatePlayerCountHUD();
+      return p;
+    }
+
+    function removeRemotePlayer(id) {
+      const p = remotePlayers.get(id);
+      if (!p) return;
+      scene.remove(p.group);
+      remotePlayers.delete(id);
+      updatePlayerCountHUD();
+    }
+
+    function sendLocalChat() {
+      const input = document.getElementById('chat-input');
+      if (!input) return;
+      const msg = input.value.trim();
+      if (!msg) return;
+      input.value = '';
+      showChatBubble(null, true, msg);
+      const payload = {
+        type: 'chat',
+        id: myPlayerId,
+        text: msg,
+        glyph: activeCharGlyph,
+        color: activeCharColor,
+        x: playerPos.x,
+        y: playerPos.y,
+        z: playerPos.z
+      };
+      if (window.__cloudMP && window.__cloudMP.ready && window.__cloudMP.sendChat) {
+        window.__cloudMP.sendChat(payload);
+      } else if (mpChannel) {
+        mpChannel.postMessage(payload);
+      }
+    }
+
+    function handleIncomingMultiplayer(data) {
+      if (!data || !data.id || data.id === myPlayerId) return;
+      if (data.type === 'state') {
+        const p = getOrCreateRemotePlayer(data.id, data.glyph, data.color, data.x, data.y, data.z, data.isBot === true);
+        if (!p) return;
+        p.lastSeen = performance.now();
+        p.targetPos.set(data.x, data.y, data.z);
+        if (p.glyph !== data.glyph || p.color !== data.color) {
+          p.glyph = data.glyph;
+          p.color = data.color;
+          p.group.remove(p.glyph3D);
+          p.glyph3D = build3DGlyphStack(data.glyph, data.color);
+          p.group.add(p.glyph3D);
+          p.shadow.material.color.set(data.color);
+        }
+      } else if (data.type === 'chat') {
+        const p = getOrCreateRemotePlayer(data.id, data.glyph, data.color, data.x, data.y, data.z, false);
+        if (p) {
+          p.lastSeen = performance.now();
+          showChatBubble(p, false, data.text);
+        }
+      } else if (data.type === 'leave') {
+        removeRemotePlayer(data.id);
+      }
+    }
+    window.__handleIncomingMP = handleIncomingMultiplayer;
+    window.__setMyPlayerId = (id) => { if (id) myPlayerId = id; };
+
+    function setupMultiplayer() {
+      if (mpChannel) {
+        mpChannel.onmessage = (ev) => handleIncomingMultiplayer(ev.data);
+      }
+
+      window.addEventListener('beforeunload', () => {
+        if (window.__cloudMP && window.__cloudMP.ready && window.__cloudMP.sendLeave) {
+          window.__cloudMP.sendLeave();
+        }
+        if (mpChannel) mpChannel.postMessage({ type: 'leave', id: myPlayerId });
+      });
+
+      const addBotBtn = document.getElementById('mp-add-bot');
+      if (addBotBtn) {
+        addBotBtn.addEventListener('click', () => {
+          if (!window.__cloudMP || !window.__cloudMP.ready || !window.__cloudMP.addBot) return;
+          const x = (Math.random() - 0.5) * 26;
+          const z = (Math.random() - 0.5) * 20;
+          const glyph = BOT_GLYPHS[Math.floor(Math.random() * BOT_GLYPHS.length)];
+          const color = BOT_COLORS[Math.floor(Math.random() * BOT_COLORS.length)];
+          window.__cloudMP.addBot({ glyph, color, x, y: getGroundHeight(x, z), z }).then((added) => {
+            if (!added) {
+              const status = document.getElementById('mp-status');
+              if (status) {
+                status.textContent = '5 Shared Bots Max';
+                status.className = 'text-amber-400';
+              }
+            }
+          }).catch((error) => {
+            console.error('Failed to add shared bot:', error);
+            const status = document.getElementById('mp-status');
+            if (status) {
+              status.textContent = 'Bot Add Error';
+              status.className = 'text-rose-400';
+            }
+          });
+        });
+      }
+
+      const clearBotsBtn = document.getElementById('mp-clear-bots');
+      if (clearBotsBtn) {
+        clearBotsBtn.addEventListener('click', () => {
+          if (!window.__cloudMP || !window.__cloudMP.ready || !window.__cloudMP.clearBots) return;
+          window.__cloudMP.clearBots().then((clearedCount) => {
+            if (clearedCount === 0) {
+              const status = document.getElementById('mp-status');
+              if (status) {
+                status.textContent = 'No Shared Bots';
+                status.className = 'text-zinc-400';
+              }
+            }
+          }).catch((error) => {
+            console.error('Failed to clear shared bots:', error);
+            const status = document.getElementById('mp-status');
+            if (status) {
+              status.textContent = 'Bot Clear Error';
+              status.className = 'text-rose-400';
+            }
+          });
+        });
+      }
+
+      const chatInput = document.getElementById('chat-input');
+      const chatSend = document.getElementById('chat-send');
+      if (chatSend) chatSend.addEventListener('click', sendLocalChat);
+      if (chatInput) {
+        chatInput.addEventListener('keydown', (e) => {
+          e.stopPropagation();
+          if (e.key === 'Enter') sendLocalChat();
+        });
+      }
+      updatePlayerCountHUD();
+    }
+    window.__updateMPHUD = updatePlayerCountHUD;
+
+    /**
+     * Swap the floating 3D character symbol and color
+     */
+    function setCharacterGlyph(glyph, btnId = null, color = activeCharColor) {
+      const cleanGlyph = (glyph || '犬').trim().slice(0, 10) || '犬';
+      activeCharGlyph = cleanGlyph;
+      activeCharColor = color || '#ffffff';
+
+      if (playerGroup && playerGlyph3D) {
+        playerGroup.remove(playerGlyph3D);
+        playerGlyph3D = build3DGlyphStack(activeCharGlyph, activeCharColor);
+        playerGroup.add(playerGlyph3D);
+      }
+      if (playerShadow && playerShadow.material) {
+        playerShadow.material.color.set(activeCharColor);
+      }
+
+      const inputEl = document.getElementById('custom-char-input');
+      const colorEl = document.getElementById('custom-char-color');
+      if (inputEl && document.activeElement !== inputEl) inputEl.value = activeCharGlyph;
+      if (colorEl) colorEl.value = activeCharColor;
+
+      ['char-dog', 'char-q', 'char-a'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle('active', id === btnId);
+      });
+    }
+
+    /**
+     * Switch between Free Orbit and Walk Mode
+     */
+    function setPlayerMode(mode) {
+      playerMode = mode;
+      const isWalk = mode === 'walk';
+      document.getElementById('mode-orbit').classList.toggle('active', !isWalk);
+      document.getElementById('mode-walk').classList.toggle('active', isWalk);
+
+      const hint = document.getElementById('controls-hint');
+      if (hint) {
+        hint.textContent = isWalk
+          ? 'WASD / Arrows to move · Space to jump · Drag to look around'
+          : 'Drag to orbit · Scroll to zoom · Right-drag to pan · Anchor: (0,0,0)';
+      }
+
+      if (isWalk) {
+        activeCameraAnim = null;
+        controls.target.set(playerPos.x, playerPos.y + 1.6, playerPos.z);
+        camera.position.set(playerPos.x, playerPos.y + 6.5, playerPos.z + 11);
+      }
+    }
+
+    /**
+     * Compute walkable ground height across Qikero Village, Bridge, Beach, 3072 ft Mountain, and Volcano Island
+     */
+    function getGroundHeight(x, z) {
+      // Qikero Village main plaza
+      if (x >= -22 && x <= 22 && z >= -19 && z <= 19) return 0.6;
+      // Beach steps & sandy cove
+      if (x >= -2 && x <= 12 && z > 19 && z <= 27) return Math.max(-0.5, 0.4 - (z - 19) * 0.14);
+      // Wooden bridge approximation from (6, -18.5) to (28, -47.5)
+      const ax = 6, az = -18.5, bx = 28, bz = -47.5;
+      const abx = bx - ax, abz = bz - az;
+      const lenSq = abx * abx + abz * abz;
+      const t = Math.max(0, Math.min(1, ((x - ax) * abx + (z - az) * abz) / lenSq));
+      const px = ax + t * abx, pz = az + t * abz;
+      if (Math.hypot(x - px, z - pz) < 2.6) {
+        return 0.95 + Math.sin(t * Math.PI) * 1.6;
+      }
+      // 3072 Forest island and its sculpted 3072 ft mountain
+      if (Math.hypot(x - 34, z + 56) < 18.5) {
+        const mountainX = x - 42;
+        const mountainZ = z + 62;
+        const r1 = Math.hypot(mountainX + 4, mountainZ + 4);
+        const r2 = Math.hypot(mountainX - 8, mountainZ - 3);
+        const h1 = Math.max(0, 18 - r1 * 1.15);
+        const h2 = Math.max(0, 12 - r2 * 1.05);
+        const ridge = Math.sin(mountainX * 0.4) * Math.cos(mountainZ * 0.35) * 1.1;
+        const mountainHeight = Math.max(0, Math.max(h1, h2) + (h1 > 0 || h2 > 0 ? ridge : 0));
+        return mountainHeight > 0 ? 0.2 + mountainHeight : 0.6;
+      }
+      // Volcano Island: the outer cone is deliberately very steep and is capped
+      // below the summit, so players can make partial progress but cannot reach the crater.
+      const volcanoDX = x + 54;
+      const volcanoDZ = z + 38;
+      const volcanoRadius = Math.hypot(volcanoDX, volcanoDZ);
+      if (volcanoRadius < 23) {
+        if (volcanoRadius > 15) return 0.8;
+        const coneHeight = 25 * (1 - volcanoRadius / 15);
+        return Math.min(coneHeight, 18.5);
+      }
+      return -0.65;
+    }
+
+    /**
+     * Update top-right live compass rose from camera yaw
+     */
+    function updateCompass() {
+      const dir = new THREE.Vector3();
+      camera.getWorldDirection(dir);
+      let deg = (Math.atan2(dir.x, -dir.z) * 180) / Math.PI;
+      if (deg < 0) deg += 360;
+
+      const rose = document.getElementById('compass-rose');
+      const degEl = document.getElementById('compass-degrees');
+      const cardEl = document.getElementById('compass-cardinal');
+      if (rose) rose.style.transform = `rotate(${-deg}deg)`;
+      if (degEl) degEl.textContent = `${Math.round(deg)}°`;
+      if (cardEl) {
+        const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+        cardEl.textContent = dirs[Math.round(deg / 45) % 8];
+      }
+    }
+
+    /**
+     * Procedural high-contrast black-and-white checkered canvas texture
+     */
+    function createCheckeredTexture(squares = 16, repeatX = 1, repeatY = 1) {
+      const size = 512;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      const step = size / squares;
+
+      for (let y = 0; y < squares; y++) {
+        for (let x = 0; x < squares; x++) {
+          ctx.fillStyle = (x + y) % 2 === 0 ? '#f2f2ef' : '#141518';
+          ctx.fillRect(x * step, y * step, step, step);
+        }
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(repeatX, repeatY);
+      tex.anisotropy = 8;
+      return tex;
+    }
+
+    /**
+     * Procedural weathered blue-grey stone texture for the carved Qikero monument
+     */
+    function createQikeroStoneTexture() {
+      const w = 256, h = 512;
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#5c6b7a';
+      ctx.fillRect(0, 0, w, h);
+
+      for (let i = 0; i < 1200; i++) {
+        ctx.fillStyle = Math.random() > 0.5 ? 'rgba(220,230,240,0.08)' : 'rgba(20,26,34,0.12)';
+        ctx.fillRect(Math.random() * w, Math.random() * h, 3, 3);
+      }
+
+      ctx.strokeStyle = 'rgba(22, 28, 36, 0.65)';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(20, 24, w - 40, h - 48);
+
+      ctx.fillStyle = '#182028';
+      ctx.font = '700 42px "Inter", "Hiragino Sans", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('キケロ', w / 2, 290);
+      ctx.fillText('ストーン', w / 2, 355);
+      ctx.fillText('大岩', w / 2, 420);
+
+      // Compass-like carved emblem at top
+      ctx.strokeStyle = '#182028';
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.arc(w / 2, 130, 24, 0, Math.PI * 2);
+      ctx.stroke();
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.anisotropy = 8;
+      return tex;
+    }
+
+    /**
+     * Build a stylized coastal palm tree
+     */
+    function createPalmTree(x, y, z, scale = 1) {
+      const group = new THREE.Group();
+      group.position.set(x, y, z);
+
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x2a2c2e, roughness: 0.9 });
+      const leafMat = new THREE.MeshStandardMaterial({ color: 0x1e2822, roughness: 0.85, side: THREE.DoubleSide });
+
+      const segs = 5;
+      let curY = 0, curX = 0;
+      const lean = (Math.random() - 0.5) * 0.3;
+      for (let i = 0; i < segs; i++) {
+        const segH = 1.1 * scale;
+        const rBot = (0.22 - i * 0.024) * scale;
+        const rTop = (0.19 - i * 0.024) * scale;
+        const seg = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, segH, 7), trunkMat);
+        seg.position.set(curX, curY + segH / 2, 0);
+        seg.rotation.z = -lean * (i + 1) * 0.22;
+        seg.castShadow = true;
+        group.add(seg);
+        curY += segH * 0.95;
+        curX += lean * segH * 0.2;
+      }
+
+      for (let i = 0; i < 6; i++) {
+        const angle = (i / 6) * Math.PI * 2;
+        const frond = new THREE.Mesh(new THREE.ConeGeometry(0.5 * scale, 2.6 * scale, 4), leafMat);
+        frond.scale.set(1, 1, 0.22);
+        frond.position.set(curX + Math.cos(angle) * 1.1 * scale, curY - 0.12 * scale, Math.sin(angle) * 1.1 * scale);
+        frond.rotation.z = Math.PI / 2.25;
+        frond.rotation.y = -angle;
+        frond.castShadow = true;
+        group.add(frond);
+      }
+      return group;
+    }
+
+    /**
+     * Build Qikero Village main island, two bamboo houses, coastal points, beach steps & cove
+     */
+    function buildQikeroVillageIsland(checkerTex) {
+      const sideMat = new THREE.MeshStandardMaterial({ color: 0xbcb6aa, roughness: 0.9 });
+      const topMat = new THREE.MeshStandardMaterial({ map: checkerTex, roughness: 0.72, metalness: 0.04 });
+
+      const plaza = new THREE.Mesh(new THREE.BoxGeometry(44, 1.4, 38), [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]);
+      plaza.position.set(0, -0.1, 0);
+      plaza.receiveShadow = true;
+      scene.add(plaza);
+
+      // Sloping checkered island points matching wide map
+      const pointMat = new THREE.MeshStandardMaterial({ map: createCheckeredTexture(8, 2, 2), roughness: 0.78 });
+      [
+        { pos: [-26, -0.35, 0], size: [12, 0.9, 10], rotY: 0.2 },
+        { pos: [0, -0.35, -22], size: [12, 0.9, 8], rotY: 0 },
+        { pos: [25, -0.35, 2], size: [10, 0.9, 12], rotY: -0.15 }
+      ].forEach(p => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(...p.size), pointMat);
+        m.position.set(...p.pos);
+        m.rotation.y = p.rotY;
+        m.receiveShadow = true;
+        scene.add(m);
+      });
+
+      // Limestone beach steps & curved sandy shoreline cove
+      const stepMat = new THREE.MeshStandardMaterial({ color: 0xd0c9bc, roughness: 0.88 });
+      for (let i = 0; i < 6; i++) {
+        const step = new THREE.Mesh(new THREE.BoxGeometry(10, 0.28, 1.2), stepMat);
+        step.position.set(4, 0.45 - i * 0.22, 19.6 + i * 1.05);
+        step.castShadow = true;
+        step.receiveShadow = true;
+        scene.add(step);
+      }
+      const sandMat = new THREE.MeshStandardMaterial({ color: 0xc2b299, roughness: 0.95 });
+      const beach = new THREE.Mesh(new THREE.CylinderGeometry(11, 13, 0.4, 24), sandMat);
+      beach.scale.set(1.25, 1, 0.75);
+      beach.position.set(5, -0.58, 25);
+      beach.receiveShadow = true;
+      scene.add(beach);
+
+      // Helper for multi-level bamboo coastal house
+      const addHouse = (x, z, rotY, hasAntenna) => {
+        const g = new THREE.Group();
+        const woodDark = new THREE.MeshStandardMaterial({ color: 0x3b2f26, roughness: 0.85 });
+        const woodMid = new THREE.MeshStandardMaterial({ color: 0x6c5844, roughness: 0.8 });
+        const roofMat = new THREE.MeshStandardMaterial({ color: 0x222528, roughness: 0.9 });
+
+        const deck = new THREE.Mesh(new THREE.BoxGeometry(9.5, 0.35, 7.2), woodDark);
+        deck.position.y = 1.6;
+        deck.castShadow = true;
+        deck.receiveShadow = true;
+        g.add(deck);
+
+        const lvl1 = new THREE.Mesh(new THREE.BoxGeometry(7.8, 3.0, 5.6), woodMid);
+        lvl1.position.y = 3.25;
+        lvl1.castShadow = true;
+        g.add(lvl1);
+
+        const lvl2 = new THREE.Mesh(new THREE.BoxGeometry(5.0, 2.4, 4.6), woodMid);
+        lvl2.position.set(-1.1, 5.95, -0.2);
+        lvl2.castShadow = true;
+        g.add(lvl2);
+
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.32, 6.0), roofMat);
+        roof.position.set(-1.1, 7.3, -0.2);
+        roof.castShadow = true;
+        g.add(roof);
+
+        if (hasAntenna) {
+          const metalMat = new THREE.MeshStandardMaterial({ color: 0xb0bac4, roughness: 0.3, metalness: 0.7 });
+          const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 3.4, 6), metalMat);
+          mast.position.set(0.8, 9.0, -0.4);
+          g.add(mast);
+          const dish = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 8), metalMat);
+          dish.position.set(0.8, 10.6, -0.4);
+          g.add(dish);
+        }
+
+        g.position.set(x, 0.6, z);
+        g.rotation.y = rotY;
+        scene.add(g);
+      };
+
+      addHouse(-11.5, -7.5, 0.15, false);
+      addHouse(11.5, 6.5, -0.18, true);
+
+      // Coastal palms around Qikero Village perimeter
+      [
+        [-18, 0.6, -12, 1.15], [-19, 0.6, 6, 1.0], [-14, 0.6, 14, 0.9],
+        [17, 0.6, -10, 1.1], [19, 0.6, 12, 0.95], [12, 0.6, -15, 0.85]
+      ].forEach(([x, y, z, s]) => scene.add(createPalmTree(x, y, z, s)));
+    }
+
+    /**
+     * Build the central Qikero stone monument anchor at (0, 0, 0)
+     */
+    function buildQikeroStone() {
+      const group = new THREE.Group();
+      const pillarMat = new THREE.MeshStandardMaterial({ map: createQikeroStoneTexture(), roughness: 0.78 });
+      const baseMat = new THREE.MeshStandardMaterial({ color: 0x3b444d, roughness: 0.9 });
+
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.3, 2.0), baseMat);
+      plinth.position.y = 0.75;
+      plinth.castShadow = true;
+      plinth.receiveShadow = true;
+      group.add(plinth);
+
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.15, 2.9, 1.15), pillarMat);
+      pillar.position.y = 2.35;
+      pillar.castShadow = true;
+      pillar.receiveShadow = true;
+      group.add(pillar);
+
+      group.position.set(0, 0, 0);
+      return group;
+    }
+
+    /**
+     * Build the two reserved Future Building Plots (SW & NE)
+     */
+    function buildFuturePlots() {
+      plotsGroup = new THREE.Group();
+      const addPlot = (x, z, w, d) => {
+        const edges = new THREE.LineSegments(
+          new THREE.EdgesGeometry(new THREE.BoxGeometry(w, 0.1, d)),
+          new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.95 })
+        );
+        edges.position.set(x, 0.66, z);
+        plotsGroup.add(edges);
+
+        const pad = new THREE.Mesh(
+          new THREE.PlaneGeometry(w, d),
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.14, side: THREE.DoubleSide })
+        );
+        pad.rotation.x = -Math.PI / 2;
+        pad.position.set(x, 0.63, z);
+        plotsGroup.add(pad);
+      };
+
+      addPlot(-11.5, 9.5, 9.5, 8.5); // South-West plot
+      addPlot(11.5, -8.5, 9.5, 8.5); // North-East plot
+      scene.add(plotsGroup);
+    }
+
+    /**
+     * Build the wooden bridge to 3072 Forest plus the mid-bridge boat dock & 4 moored rowboats
+     */
+    function buildBridgeAndDock() {
+      const plankMat = new THREE.MeshStandardMaterial({ color: 0x4a3d32, roughness: 0.85 });
+      const postMat = new THREE.MeshStandardMaterial({ color: 0x2e3338, roughness: 0.9 });
+
+      const ax = 6, az = -18.5, bx = 28, bz = -47.5;
+      const segs = 26;
+      const angle = Math.atan2(bx - ax, bz - az);
+
+      for (let i = 0; i < segs; i++) {
+        const t = i / (segs - 1);
+        const x = ax + (bx - ax) * t;
+        const z = az + (bz - az) * t;
+        const y = 0.85 + Math.sin(t * Math.PI) * 1.6;
+
+        const plank = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.24, 1.35), plankMat);
+        plank.position.set(x, y, z);
+        plank.rotation.y = angle;
+        plank.castShadow = true;
+        plank.receiveShadow = true;
+        scene.add(plank);
+
+        if (i % 4 === 0) {
+          const pier = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, y + 2.0, 8), postMat);
+          pier.position.set(x, (y - 2.0) / 2, z);
+          scene.add(pier);
+        }
+      }
+
+      // Mid-bridge boat dock
+      const dock = new THREE.Mesh(new THREE.BoxGeometry(9.5, 0.3, 5.2), plankMat);
+      dock.position.set(22.5, 0.65, -31.5);
+      dock.rotation.y = angle;
+      dock.castShadow = true;
+      dock.receiveShadow = true;
+      scene.add(dock);
+
+      // Four moored wooden rowboats
+      const boatMat = new THREE.MeshStandardMaterial({ color: 0x5c4938, roughness: 0.8 });
+      const boatCoords = [
+        [26.5, -27.5, 0.4], [28.8, -30.5, 0.9],
+        [26.0, -35.8, -0.3], [21.2, -37.2, 0.2]
+      ];
+      boatCoords.forEach(([x, z, rotY], idx) => {
+        const boat = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.45, 3.0), boatMat);
+        boat.position.set(x, -0.45, z);
+        boat.rotation.y = rotY;
+        boat.castShadow = true;
+        boat.userData = { baseY: -0.45, phase: idx * 1.3 };
+        scene.add(boat);
+        mooredBoats.push(boat);
+      });
+    }
+
+    /**
+     * Build 3072 Forest island and the sculpted checkered heightfield for The 3072 ft Mountain
+     */
+    function build3072ForestIsland() {
+      forestMountainGroup = new THREE.Group();
+      const checkerMat = new THREE.MeshStandardMaterial({ map: createCheckeredTexture(16, 2, 2), roughness: 0.82 });
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(18.5, 22, 1.8, 18), checkerMat);
+      base.position.set(34, -0.25, -56);
+      base.receiveShadow = true;
+      forestMountainGroup.add(base);
+
+      // Sculpted heightfield for The 3072 ft Mountain
+      const mtnGeo = new THREE.PlaneGeometry(46, 42, 32, 32);
+      mtnGeo.rotateX(-Math.PI / 2);
+      const pos = mtnGeo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const vx = pos.getX(i), vz = pos.getZ(i);
+        const r1 = Math.hypot(vx + 4, vz + 4);
+        const r2 = Math.hypot(vx - 8, vz - 3);
+        const h1 = Math.max(0, 18 - r1 * 1.15);
+        const h2 = Math.max(0, 12 - r2 * 1.05);
+        const ridge = Math.sin(vx * 0.4) * Math.cos(vz * 0.35) * 1.1;
+        pos.setY(i, Math.max(0, Math.max(h1, h2) + (h1 > 0 || h2 > 0 ? ridge : 0)));
+      }
+      mtnGeo.computeVertexNormals();
+      const mtn = new THREE.Mesh(mtnGeo, new THREE.MeshStandardMaterial({
+        map: createCheckeredTexture(18, 2, 2),
+        roughness: 0.86,
+        flatShading: true
+      }));
+      mtn.position.set(42, 0.2, -62);
+      mtn.castShadow = true;
+      mtn.receiveShadow = true;
+      forestMountainGroup.add(mtn);
+
+      // Forest broadleaf canopy clusters
+      const treeMat = new THREE.MeshStandardMaterial({ color: 0x222c24, roughness: 0.9 });
+      for (let i = 0; i < 16; i++) {
+        const ang = (i / 16) * Math.PI * 2;
+        const rad = 8 + (i % 3) * 3.5;
+        const canopy = new THREE.Mesh(new THREE.DodecahedronGeometry(1.6 + (i % 2) * 0.5, 0), treeMat);
+        canopy.position.set(34 + Math.cos(ang) * rad, 1.8, -56 + Math.sin(ang) * rad);
+        canopy.castShadow = true;
+        forestMountainGroup.add(canopy);
+      }
+
+      scene.add(forestMountainGroup);
+    }
+
+    /**
+     * Build the smoking Volcano Island at (-54, 0, -38)
+     */
+    function buildVolcanoIsland() {
+      volcanoGroup = new THREE.Group();
+      const checkerMat = new THREE.MeshStandardMaterial({
+        map: createCheckeredTexture(18, 3, 2),
+        roughness: 0.88,
+        flatShading: true
+      });
+
+      const shelf = new THREE.Mesh(new THREE.CylinderGeometry(18, 23, 2.0, 16), checkerMat);
+      shelf.position.y = -0.2;
+      shelf.receiveShadow = true;
+      volcanoGroup.add(shelf);
+
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(15, 25, 12, 4), checkerMat);
+      cone.position.y = 12.2;
+      cone.castShadow = true;
+      volcanoGroup.add(cone);
+
+      smokeGroup = new THREE.Group();
+      smokeGroup.position.set(0, 24.5, 0);
+      const smokeMat = new THREE.MeshBasicMaterial({ color: 0x9ca3af, transparent: true, opacity: 0.34, depthWrite: false });
+      for (let i = 0; i < 14; i++) {
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(1.3, 8, 8), smokeMat.clone());
+        puff.userData = {
+          age: Math.random(),
+          speed: 0.14 + Math.random() * 0.08,
+          driftX: (Math.random() - 0.3) * 2.4,
+          driftZ: (Math.random() - 0.5) * 1.8
+        };
+        smokeGroup.add(puff);
+        smokeParticles.push(puff);
+      }
+
+      volcanoGroup.add(smokeGroup);
+      volcanoGroup.position.set(-54, 0, -38);
+      scene.add(volcanoGroup);
+    }
+
+    /**
+     * Smoothly transition camera to a named preset
+     */
+    function goToPreset(presetKey, btnId) {
+      const preset = CAMERA_PRESETS[presetKey];
+      if (!preset) return;
+      if (playerMode === 'walk') setPlayerMode('orbit');
+      activeCameraAnim = {
+        startPos: camera.position.clone(),
+        endPos: preset.pos.clone(),
+        startTarget: controls.target.clone(),
+        endTarget: preset.target.clone(),
+        progress: 0
+      };
+      ['cam-map', 'cam-overview', 'cam-village', 'cam-street', 'cam-dock', 'cam-forest', 'cam-beach', 'cam-volcano', 'cam-plots'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle('active', id === btnId);
+      });
+    }
+
+    function setupJoinScreen() {
+      const overlay = document.getElementById('join-overlay');
+      const nameInput = document.getElementById('join-username');
+      const nameCount = document.getElementById('join-name-count');
+      const nameError = document.getElementById('join-name-error');
+      const customGlyph = document.getElementById('join-custom-glyph');
+      const colorPicker = document.getElementById('join-color-picker');
+      const enterButton = document.getElementById('join-enter-btn');
+
+      nameInput?.addEventListener('input', () => {
+        if (nameCount) nameCount.textContent = `${nameInput.value.length}/10`;
+        nameError?.classList.add('hidden');
+      });
+
+      document.querySelectorAll('.join-glyph-btn').forEach((button) => {
+        button.addEventListener('click', () => {
+          const glyph = button.dataset.joinGlyph;
+          const buttonIds = { '犬': 'char-dog', Q: 'char-q', A: 'char-a' };
+          setCharacterGlyph(glyph, buttonIds[glyph] || null, activeCharColor);
+          document.querySelectorAll('.join-glyph-btn').forEach((item) => item.classList.remove('active'));
+          button.classList.add('active');
+          if (customGlyph) customGlyph.value = '';
+        });
+      });
+
+      customGlyph?.addEventListener('input', () => {
+        const glyph = customGlyph.value.trim();
+        if (glyph) {
+          setCharacterGlyph(glyph, null, activeCharColor);
+          document.querySelectorAll('.join-glyph-btn').forEach((button) => button.classList.remove('active'));
+        }
+      });
+
+      document.querySelectorAll('.color-swatch').forEach((swatch) => {
+        swatch.addEventListener('click', () => {
+          const color = swatch.dataset.joinColor;
+          setCharacterGlyph(activeCharGlyph, null, color);
+          if (colorPicker) colorPicker.value = color;
+          document.querySelectorAll('.color-swatch').forEach((item) => item.classList.remove('active'));
+          swatch.classList.add('active');
+        });
+      });
+
+      colorPicker?.addEventListener('input', () => {
+        setCharacterGlyph(activeCharGlyph, null, colorPicker.value);
+        document.querySelectorAll('.color-swatch').forEach((swatch) => swatch.classList.remove('active'));
+      });
+
+      enterButton?.addEventListener('click', () => {
+        const name = (nameInput?.value || '').trim();
+        if (nameError) nameError.classList.add('hidden');
+        if (name) setCharacterGlyph(name);
+        const nameLabel = document.getElementById('joined-player-name');
+        if (nameLabel) nameLabel.textContent = name ? ` · ${name}` : '';
+        overlay?.classList.add('hidden');
+        setPlayerMode('walk');
+      });
+
+      nameInput?.addEventListener('keydown', (event) => {
+        event.stopPropagation();
+        if (event.key === 'Enter') enterButton?.click();
+      });
+    }
+
+    function init() {
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x14181e);
+      scene.fog = new THREE.FogExp2(0x14181e, 0.0046);
+
+      camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.1, 600);
+      camera.position.copy(CAMERA_PRESETS.map.pos);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.07;
+      controls.maxPolarAngle = Math.PI / 2 - 0.03;
+      controls.minDistance = 5;
+      controls.maxDistance = 220;
+      controls.target.copy(CAMERA_PRESETS.map.target);
+      controls.update();
+
+      // Lighting — high-contrast overcast architectural daylight
+      scene.add(new THREE.HemisphereLight(0xeef2f7, 0x1e2228, 0.9));
+      const sun = new THREE.DirectionalLight(0xffffff, 1.35);
+      sun.position.set(42, 68, 48);
+      sun.castShadow = true;
+      sun.shadow.mapSize.width = 2048;
+      sun.shadow.mapSize.height = 2048;
+      const d = 95;
+      sun.shadow.camera.left = -d; sun.shadow.camera.right = d;
+      sun.shadow.camera.top = d; sun.shadow.camera.bottom = -d;
+      sun.shadow.camera.far = 260;
+      scene.add(sun);
+
+      // Animated ocean plane
+      waterGeo = new THREE.PlaneGeometry(520, 520, 60, 60);
+      waterGeo.rotateX(-Math.PI / 2);
+      waterMesh = new THREE.Mesh(
+        waterGeo,
+        new THREE.MeshStandardMaterial({ color: 0x18222c, roughness: 0.3, metalness: 0.35, flatShading: true })
+      );
+      waterMesh.position.y = -0.75;
+      waterMesh.receiveShadow = true;
+      scene.add(waterMesh);
+
+      // Build all island map elements
+      const checkerTex = createCheckeredTexture(16, 1, 1);
+      buildQikeroVillageIsland(checkerTex);
+      scene.add(buildQikeroStone()); // Exact anchor at (0, 0, 0)
+      buildFuturePlots();
+      buildBridgeAndDock();
+      build3072ForestIsland();
+      buildVolcanoIsland();
+      buildFloatingCharacter(activeCharGlyph, activeCharColor);
+      setupMultiplayer();
+
+      // Sidebar collapse toggle
+      const sidebarBody = document.getElementById('sidebar-body');
+      const toggleSidebarBtn = document.getElementById('toggle-sidebar');
+      if (toggleSidebarBtn && sidebarBody) {
+        toggleSidebarBtn.addEventListener('click', () => {
+          const isHidden = sidebarBody.classList.toggle('hidden');
+          toggleSidebarBtn.textContent = isHidden ? 'SHOW' : 'HIDE';
+        });
+      }
+
+      // Wire Layer Toggles
+      document.getElementById('toggle-plots').addEventListener('click', (e) => {
+        state.showPlots = !state.showPlots;
+        plotsGroup.visible = state.showPlots;
+        e.currentTarget.classList.toggle('active', state.showPlots);
+        document.getElementById('status-plots').textContent = state.showPlots ? 'ON' : 'OFF';
+      });
+      document.getElementById('toggle-forest').addEventListener('click', (e) => {
+        state.showForest = !state.showForest;
+        forestMountainGroup.visible = state.showForest;
+        e.currentTarget.classList.toggle('active', state.showForest);
+        document.getElementById('status-forest').textContent = state.showForest ? 'ON' : 'OFF';
+      });
+      document.getElementById('toggle-volcano').addEventListener('click', (e) => {
+        state.showVolcano = !state.showVolcano;
+        volcanoGroup.visible = state.showVolcano;
+        e.currentTarget.classList.toggle('active', state.showVolcano);
+        document.getElementById('status-volcano').textContent = state.showVolcano ? 'ON' : 'OFF';
+      });
+      document.getElementById('toggle-smoke').addEventListener('click', (e) => {
+        state.showSmoke = !state.showSmoke;
+        smokeGroup.visible = state.showSmoke;
+        e.currentTarget.classList.toggle('active', state.showSmoke);
+        document.getElementById('status-smoke').textContent = state.showSmoke ? 'ON' : 'OFF';
+      });
+
+      // Playable Character Controls
+      document.getElementById('char-dog').addEventListener('click', () => setCharacterGlyph('犬', 'char-dog'));
+      document.getElementById('char-q').addEventListener('click', () => setCharacterGlyph('Q', 'char-q'));
+      document.getElementById('char-a').addEventListener('click', () => setCharacterGlyph('A', 'char-a'));
+
+      const customInput = document.getElementById('custom-char-input');
+      const customColor = document.getElementById('custom-char-color');
+      const applyCustomChar = () => {
+        const val = customInput.value.trim() || '犬';
+        setCharacterGlyph(val, null, customColor.value);
+      };
+      document.getElementById('custom-char-apply').addEventListener('click', applyCustomChar);
+      customColor.addEventListener('input', applyCustomChar);
+      customInput.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter') applyCustomChar();
+      });
+
+      document.getElementById('mode-orbit').addEventListener('click', () => setPlayerMode('orbit'));
+      document.getElementById('mode-walk').addEventListener('click', () => setPlayerMode('walk'));
+
+      // Wire Camera Presets
+      document.getElementById('cam-map').addEventListener('click', () => goToPreset('map', 'cam-map'));
+      document.getElementById('cam-overview').addEventListener('click', () => goToPreset('overview', 'cam-overview'));
+      document.getElementById('cam-village').addEventListener('click', () => goToPreset('village', 'cam-village'));
+      document.getElementById('cam-street').addEventListener('click', () => goToPreset('street', 'cam-street'));
+      document.getElementById('cam-dock').addEventListener('click', () => goToPreset('dock', 'cam-dock'));
+      document.getElementById('cam-forest').addEventListener('click', () => goToPreset('forest', 'cam-forest'));
+      document.getElementById('cam-beach').addEventListener('click', () => goToPreset('beach', 'cam-beach'));
+      document.getElementById('cam-volcano').addEventListener('click', () => goToPreset('volcano', 'cam-volcano'));
+      // Ignore movement hotkeys while typing in the Quick Swap input
+      window.addEventListener('keydown', (e) => {
+        if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+        keysPressed[e.code] = true;
+        if (playerMode === 'walk' && e.code === 'Space' && isGrounded) {
+          playerVelY = 7.5;
+          isGrounded = false;
+        }
+      });
+      window.addEventListener('keyup', (e) => {
+        keysPressed[e.code] = false;
+      });
+
+      controls.addEventListener('start', () => { activeCameraAnim = null; });
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      setupJoinScreen();
+      animate();
+    }
+
+    const clock = new THREE.Clock();
+    let elapsedTime = 0;
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      elapsedTime += dt;
+      const t = elapsedTime;
+
+      // Animated ocean shimmer
+      const wp = waterGeo.attributes.position;
+      for (let i = 0; i < wp.count; i++) {
+        const x = wp.getX(i), z = wp.getZ(i);
+        wp.setY(i, Math.sin(x * 0.06 + t * 0.9) * 0.18 + Math.cos(z * 0.07 + t * 0.75) * 0.15);
+      }
+      wp.needsUpdate = true;
+
+      // Gentle moored rowboat bobbing
+      mooredBoats.forEach(boat => {
+        boat.position.y = boat.userData.baseY + Math.sin(t * 1.4 + boat.userData.phase) * 0.08;
+        boat.rotation.z = Math.sin(t * 1.1 + boat.userData.phase) * 0.04;
+      });
+
+      // Rising volcano smoke puffs
+      if (state.showVolcano && state.showSmoke) {
+        smokeParticles.forEach(puff => {
+          puff.userData.age += dt * puff.userData.speed;
+          if (puff.userData.age > 1) puff.userData.age = 0;
+          const a = puff.userData.age;
+          puff.position.set(puff.userData.driftX * a * 6, a * 20, puff.userData.driftZ * a * 4);
+          const s = 0.8 + a * 3.8;
+          puff.scale.set(s, s, s);
+          puff.material.opacity = (1 - a) * 0.34;
+        });
+      }
+
+      // Smooth camera preset interpolation
+      if (activeCameraAnim) {
+        activeCameraAnim.progress += 0.032;
+        const p = Math.min(activeCameraAnim.progress, 1);
+        const ease = 1 - Math.pow(1 - p, 3);
+        camera.position.lerpVectors(activeCameraAnim.startPos, activeCameraAnim.endPos, ease);
+        controls.target.lerpVectors(activeCameraAnim.startTarget, activeCameraAnim.endTarget, ease);
+        if (p >= 1) activeCameraAnim = null;
+      }
+
+      // Floating 3D character hover bob + gentle yaw sway + Walk Mode movement
+      if (playerGroup && playerGlyph3D) {
+        playerGlyph3D.position.y = 1.85 + Math.sin(t * 2.8) * 0.22;
+        playerGlyph3D.lookAt(camera.position.x, playerGlyph3D.getWorldPosition(new THREE.Vector3()).y, camera.position.z);
+        playerGlyph3D.rotation.y += Math.sin(t * 1.4) * 0.22;
+
+        if (playerMode === 'walk') {
+          const moveSpeed = 14 * dt;
+          const forward = new THREE.Vector3();
+          camera.getWorldDirection(forward);
+          forward.y = 0;
+          if (forward.lengthSq() > 0.0001) forward.normalize();
+          const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+
+          const move = new THREE.Vector3();
+          if (keysPressed['KeyW'] || keysPressed['ArrowUp']) move.add(forward);
+          if (keysPressed['KeyS'] || keysPressed['ArrowDown']) move.sub(forward);
+          if (keysPressed['KeyD'] || keysPressed['ArrowRight']) move.add(right);
+          if (keysPressed['KeyA'] || keysPressed['ArrowLeft']) move.sub(right);
+
+          if (move.lengthSq() > 0) {
+            move.normalize().multiplyScalar(moveSpeed);
+            playerPos.x += move.x;
+            playerPos.z += move.z;
+            camera.position.x += move.x;
+            camera.position.z += move.z;
+            controls.target.x += move.x;
+            controls.target.z += move.z;
+          }
+
+          // Gravity & ground follow
+          const groundY = getGroundHeight(playerPos.x, playerPos.z);
+          playerVelY -= 19.5 * dt;
+          playerPos.y += playerVelY * dt;
+          if (playerPos.y <= groundY) {
+            playerPos.y = groundY;
+            playerVelY = 0;
+            isGrounded = true;
+          }
+
+          playerGroup.position.copy(playerPos);
+          controls.target.lerp(new THREE.Vector3(playerPos.x, playerPos.y + 1.6, playerPos.z), 0.16);
+        }
+      }
+
+      // Local chat bubble lifetime
+      if (localChatBubble) {
+        localChatTimer -= dt;
+        if (localChatTimer <= 0) {
+          playerGroup.remove(localChatBubble);
+          localChatBubble.material.map.dispose();
+          localChatBubble.material.dispose();
+          localChatBubble = null;
+        }
+      }
+
+      // Broadcast local state (cloud sync when connected, else local tabs)
+      mpSyncTimer += dt;
+      const syncInterval = (window.__cloudMP && window.__cloudMP.ready) ? 0.25 : 0.1;
+      if (mpSyncTimer >= syncInterval) {
+        mpSyncTimer = 0;
+        const payload = {
+          type: 'state',
+          id: myPlayerId,
+          glyph: activeCharGlyph,
+          color: activeCharColor,
+          x: Number(playerPos.x.toFixed(2)),
+          y: Number(playerPos.y.toFixed(2)),
+          z: Number(playerPos.z.toFixed(2))
+        };
+        if (window.__cloudMP && window.__cloudMP.ready && window.__cloudMP.sendState) {
+          window.__cloudMP.sendState(payload);
+        } else if (mpChannel) {
+          mpChannel.postMessage(payload);
+        }
+      }
+
+      // Update remote players & bots
+      const nowMs = performance.now();
+      remotePlayers.forEach((p, id) => {
+        if (!p.isBot && nowMs - p.lastSeen > 15000) {
+          removeRemotePlayer(id);
+          return;
+        }
+        if (p.isBot) {
+          const dx = p.botTarget.x - p.pos.x;
+          const dz = p.botTarget.z - p.pos.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist < 1.2) {
+            p.botTarget.set((Math.random() - 0.5) * 32, 0.6, (Math.random() - 0.5) * 26);
+          } else {
+            const spd = 4.2 * dt;
+            p.pos.x += (dx / dist) * spd;
+            p.pos.z += (dz / dist) * spd;
+            p.pos.y = getGroundHeight(p.pos.x, p.pos.z);
+          }
+          p.targetPos.copy(p.pos);
+          p.botChatTimer -= dt;
+          if (p.botChatTimer <= 0) {
+            p.botChatTimer = 6 + Math.random() * 8;
+            showChatBubble(p, false, BOT_LINES[Math.floor(Math.random() * BOT_LINES.length)]);
+          }
+        } else {
+          p.pos.lerp(p.targetPos, 0.18);
+        }
+        p.group.position.copy(p.pos);
+        p.glyph3D.position.y = 1.85 + Math.sin(t * 2.6 + p.pos.x) * 0.2;
+        p.glyph3D.lookAt(camera.position.x, p.glyph3D.getWorldPosition(new THREE.Vector3()).y, camera.position.z);
+
+        if (p.bubble) {
+          p.bubbleTimer -= dt;
+          if (p.bubbleTimer <= 0) {
+            p.group.remove(p.bubble);
+            p.bubble.material.map.dispose();
+            p.bubble.material.dispose();
+            p.bubble = null;
+          }
+        }
+      });
+
+      controls.update();
+      updateCompass();
+      renderer.render(scene, camera);
+    }
+
+    window.onload = init;
+  </script>
+
+  <!-- Real-Time Cloud Sync Layer -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, runTransaction } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const statusEl = document.getElementById('mp-status');
+    const setStatus = (text, cls) => {
+      if (!statusEl) return;
+      statusEl.textContent = text;
+      statusEl.className = cls;
+    };
+
+    async function initCloudSync() {
+      try {
+        const YOUR_FIREBASE_CONFIG = {
+          apiKey: "AIzaSyC3WW9zgMg6SxhwEMvK2-z85XMb4xXmwjs",
+          authDomain: "brand-na-island-server.firebaseapp.com",
+          projectId: "brand-na-island-server",
+          storageBucket: "brand-na-island-server.firebasestorage.app",
+          messagingSenderId: "38526546191",
+          appId: "1:38526546191:web:bc655f65fca15e49880e7a",
+          measurementId: "G-DQ4RHKJDGM"
+        };
+
+        const hasEnvConfig = typeof __firebase_config !== 'undefined' && __firebase_config;
+        const firebaseConfig = hasEnvConfig ? JSON.parse(__firebase_config) : YOUR_FIREBASE_CONFIG;
+
+        if (!firebaseConfig) {
+          setStatus('Local Tabs Only', 'text-amber-400');
+          return;
+        }
+
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'brand-na-island-v1';
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        // Authenticate first before any database queries
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+
+        const user = auth.currentUser;
+        if (!user) {
+          setStatus('Local Tabs Only', 'text-amber-400');
+          return;
+        }
+
+        const uid = user.uid;
+        if (window.__setMyPlayerId) window.__setMyPlayerId(uid);
+
+        const playersCol = collection(db, 'artifacts', appId, 'public', 'data', 'island_players');
+        const myDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'island_players', uid);
+        const botRefs = Array.from({ length: window.__MAX_BOTS }, (_, slot) => doc(playersCol, `bot_slot_${slot}`));
+
+        let lastChatKey = '';
+
+        window.__cloudMP = {
+          ready: true,
+          addBot: (payload) => runTransaction(db, async (transaction) => {
+            const snapshots = await Promise.all(botRefs.map((botRef) => transaction.get(botRef)));
+            const availableSlot = snapshots.findIndex((snapshot) => !snapshot.exists());
+            if (availableSlot < 0) return false;
+            const botRef = botRefs[availableSlot];
+            transaction.set(botRef, {
+              id: botRef.id,
+              isBot: true,
+              glyph: payload.glyph,
+              color: payload.color,
+              x: payload.x,
+              y: payload.y,
+              z: payload.z
+            });
+            return true;
+          }),
+          clearBots: () => runTransaction(db, async (transaction) => {
+            const snapshots = await Promise.all(botRefs.map((botRef) => transaction.get(botRef)));
+            let clearedCount = 0;
+            snapshots.forEach((snapshot) => {
+              if (!snapshot.exists()) return;
+              transaction.delete(snapshot.ref);
+              clearedCount += 1;
+            });
+            return clearedCount;
+          }),
+          sendState: (payload) => {
+            if (!user) return;
+            setDoc(myDocRef, {
+              id: uid,
+              glyph: payload.glyph,
+              color: payload.color,
+              x: payload.x,
+              y: payload.y,
+              z: payload.z,
+              updatedAt: Date.now()
+            }, { merge: true }).catch(() => {});
+          },
+          sendChat: (payload) => {
+            if (!user) return;
+            setDoc(myDocRef, {
+              id: uid,
+              glyph: payload.glyph,
+              color: payload.color,
+              x: payload.x,
+              y: payload.y,
+              z: payload.z,
+              chatText: payload.text,
+              chatAt: Date.now(),
+              updatedAt: Date.now()
+            }, { merge: true }).catch(() => {});
+          },
+          sendLeave: () => {
+            if (!user) return;
+            deleteDoc(myDocRef).catch(() => {});
+          }
+        };
+
+        // Listen for live player updates across all devices
+        onSnapshot(playersCol, (snapshot) => {
+          const now = Date.now();
+          snapshot.docChanges().forEach((change) => {
+            const data = change.doc.data();
+            if (!data || !data.id || data.id === uid) return;
+
+            if (change.type === 'removed' || (data.updatedAt && now - data.updatedAt > 20000)) {
+              if (window.__handleIncomingMP) {
+                window.__handleIncomingMP({ type: 'leave', id: data.id });
+              }
+              return;
+            }
+
+            if (window.__handleIncomingMP) {
+              window.__handleIncomingMP({
+                type: 'state',
+                id: data.id,
+                glyph: data.glyph || '犬',
+                color: data.color || '#ffffff',
+                x: Number(data.x) || 0,
+                y: Number(data.y) || 0.6,
+                z: Number(data.z) || 0,
+                isBot: data.isBot === true
+              });
+
+              if (data.chatText && data.chatAt && now - data.chatAt < 6500) {
+                const key = `${data.id}_${data.chatAt}`;
+                if (key !== lastChatKey) {
+                  lastChatKey = key;
+                  window.__handleIncomingMP({
+                    type: 'chat',
+                    id: data.id,
+                    text: data.chatText,
+                    glyph: data.glyph || '犬',
+                    color: data.color || '#ffffff',
+                    x: Number(data.x) || 0,
+                    y: Number(data.y) || 0.6,
+                    z: Number(data.z) || 0
+                  });
+                }
+              }
+            }
+          });
+        }, () => {
+          setStatus('Sync Error (Local)', 'text-rose-400');
+        });
+
+        setStatus('Live Cloud Sync', 'text-emerald-400');
+        if (window.__updateMPHUD) window.__updateMPHUD();
+      } catch (err) {
+        setStatus('Local Tabs Only', 'text-amber-400');
+      }
+    }
+
+    initCloudSync();
+  </script>
+  <script>
+    const backgroundMusic = document.getElementById('bg-music');
+    const musicToggle = document.getElementById('music-toggle');
+
+    function updateMusicToggle(isPlaying) {
+      musicToggle.textContent = isPlaying ? 'SOUND: ON' : 'SOUND: OFF';
+      musicToggle.setAttribute('aria-pressed', String(isPlaying));
+      musicToggle.setAttribute('aria-label', `Turn background music ${isPlaying ? 'off' : 'on'}`);
+    }
+
+    musicToggle.addEventListener('click', async () => {
+      if (backgroundMusic.paused) {
+        try {
+          await backgroundMusic.play();
+          updateMusicToggle(true);
+        } catch (error) {
+          console.error('Unable to play background music.', error);
+        }
+        return;
+      }
+
+      backgroundMusic.pause();
+      updateMusicToggle(false);
+    });
+
+    backgroundMusic.addEventListener('pause', () => updateMusicToggle(false));
+    backgroundMusic.addEventListener('play', () => updateMusicToggle(true));
+  </script>
+</body>
+</html>
